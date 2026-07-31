@@ -228,6 +228,18 @@
     cursor: move;
     user-select: none;
   }
+  .block.drop-hover {
+    outline: 3px solid #ff6b35 !important;
+    outline-offset: 0;
+  }
+  .block.drop-hover::after {
+    content: "ここにドロップ";
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,107,53,0.22);
+    color: #fff; font-size: 13px; font-weight: 600;
+    pointer-events: none;
+  }
 
   .block-img {
     width: 100%; height: 100%;
@@ -261,6 +273,19 @@
   .cg-title { font-size: 13px; letter-spacing: 0.08em; font-weight: 500; margin-bottom: 8px; border-bottom: 1px solid currentColor; padding-bottom: 6px; }
   .cg-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
   .cg-swatch { width: 16px; height: 16px; border-radius: 2px; flex-shrink: 0; border: 1px solid #8a8a90; box-sizing: border-box; }
+
+  .block-spec {
+    width: 100%; height: 100%;
+    padding: 12px 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .spec-title { font-size: 13px; letter-spacing: 0.08em; font-weight: 500; margin-bottom: 8px; border-bottom: 1px solid currentColor; padding-bottom: 6px; }
+  .spec-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; font-size: 12px; }
+  .spec-row .spec-label { opacity: 0.75; flex-shrink: 0; }
+  .spec-row .spec-value { text-align: right; }
 
   .guide-line {
     position: absolute;
@@ -350,6 +375,39 @@
     border-radius: 8px;
     padding: 22px;
     max-width: 90vw;
+    position: relative;
+  }
+  /* 処理中ロックオーバーレイ */
+  #crop-processing {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 14px;
+    background: rgba(18,18,20,0.82);
+    border-radius: 8px;
+    z-index: 5;
+    cursor: progress;
+  }
+  #crop-processing.active { display: flex; }
+  .crop-spinner {
+    width: 38px;
+    height: 38px;
+    border: 3px solid rgba(255,255,255,0.18);
+    border-top-color: #ff6b35;
+    border-radius: 50%;
+    animation: crop-spin 0.8s linear infinite;
+  }
+  @keyframes crop-spin { to { transform: rotate(360deg); } }
+  #crop-processing-text {
+    font-size: 13px;
+    color: #ececec;
+    letter-spacing: .04em;
+    text-align: center;
+    max-width: 80%;
+    white-space: pre-line;
   }
   .crop-box h2 {
     margin: 0 0 4px;
@@ -393,6 +451,30 @@
   }
   .crop-zoom label { font-size: 11px; color: #9a9a9e; white-space: nowrap; }
   .crop-zoom input[type="range"] { flex: 1; }
+
+  /* AI背景切り抜き */
+  .crop-ai-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  #crop-ai-btn, #crop-ai-revert-btn {
+    padding: 7px 14px;
+    border-radius: 5px;
+    font-size: 12px;
+    cursor: pointer;
+    border: 1px solid #34343a;
+    background: #242428;
+    color: #ececec;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #crop-ai-btn:hover:not(:disabled),
+  #crop-ai-revert-btn:hover:not(:disabled) { border-color: #52525a; }
+  #crop-ai-btn:disabled, #crop-ai-revert-btn:disabled { opacity: 0.5; cursor: default; }
+  .crop-ai-status { font-size: 11px; color: #9a9a9e; line-height: 1.45; }
+  .crop-ai-status.busy { color: #ff9a5a; }
 
   /* 書き出しダイアログ */
   #export-modal {
@@ -587,6 +669,10 @@
         <div class="ratio-shape" style="width:70px;height:70px;"></div>
         <div class="ratio-label">1 : 1</div>
       </div>
+      <div class="ratio-btn" data-ratio="0.7082">
+        <div class="ratio-shape" style="width:53px;height:75px;"></div>
+        <div class="ratio-label">マニュアル</div>
+      </div>
     </div>
     <div style="display:flex; align-items:center; gap:10px;">
       <label style="font-size:12px; color:#9a9a9e;">キャンバスの横幅</label>
@@ -621,6 +707,7 @@
       <p class="panel-title">ブロックを追加</p>
       <div class="add-btn" data-add="image-full"><span class="swatch" style="width:12px;height:12px;"></span>画像</div>
       <div class="add-btn" data-add="colorguide"><span class="swatch" style="background:#ff6b35;"></span>カラーガイド</div>
+      <div class="add-btn" data-add="spec"><span class="swatch" style="background:none;border:1px solid #666;display:flex;align-items:center;justify-content:center;font-size:8px;">≡</span>スペック</div>
       <div class="add-btn" data-add="title"><span class="swatch" style="background:none;border:1px solid #666;display:flex;align-items:center;justify-content:center;font-size:9px;">T</span>タイトル</div>
       <div class="add-btn" data-add="text"><span class="swatch" style="background:none;border:1px solid #666;display:flex;align-items:center;justify-content:center;font-size:8px;">t</span>テキスト</div>
 
@@ -702,6 +789,10 @@
 
 <div id="crop-modal">
   <div class="crop-box">
+    <div id="crop-processing">
+      <div class="crop-spinner"></div>
+      <div id="crop-processing-text">処理中…</div>
+    </div>
     <h2>写真の位置とサイズを合わせる</h2>
     <p class="crop-hint">オレンジの枠が切り抜かれる範囲です。ドラッグで移動、スライダーかマウスホイールで拡大できます。</p>
     <div id="crop-stage">
@@ -712,6 +803,11 @@
       <label>拡大</label>
       <input type="range" id="crop-zoom-input" min="100" max="400" step="1" value="100">
       <span id="crop-zoom-val" style="font-size:11px; color:#9a9a9e; font-family:'SFMono-Regular',Consolas,monospace; min-width:42px; text-align:right;">100%</span>
+    </div>
+    <div class="crop-ai-row">
+      <button id="crop-ai-btn">背景を透過（AI）</button>
+      <button id="crop-ai-revert-btn" style="display:none;">切り抜きを取り消す</button>
+      <span id="crop-ai-status" class="crop-ai-status">被写体を自動で切り抜きます。精度は完璧ではないので仕上がりを確認してください。</span>
     </div>
     <div class="modal-actions">
       <button id="crop-reset-btn">リセット</button>
@@ -1045,6 +1141,32 @@ function makeBlock(type, x, y, w, h){
     b.panel = true;
     b.panelColor = "#0a0a0c";
     b.panelOpacity = 0.6;
+    b.bar = { enabled: false, side: "left", color: "#ff2d6b", size: 8 };
+    b.aspectLocked = false;
+    b.lockedRatio = w/h;
+  } else if(type === "spec"){
+    b.title = "SPEC";
+    b.rows = [
+      { label: "全高", value: "" },
+      { label: "全備重量", value: "" },
+      { label: "出力", value: "" },
+      { label: "装甲材質", value: "" },
+      { label: "武装", value: "" },
+      { label: "", value: "" },
+      { label: "", value: "" },
+      { label: "", value: "" },
+      { label: "", value: "" },
+      { label: "", value: "" }
+    ];
+    b.font = "noto-sans";
+    b.textColor = "#ffffff";
+    b.align = "left";
+    b.valign = "top";
+    b.panel = true;
+    b.panelColor = "#0a0a0c";
+    b.panelOpacity = 0.6;
+    b.specScale = 1;
+    b.bar = { enabled: false, side: "left", color: "#ff2d6b", size: 8 };
     b.aspectLocked = false;
     b.lockedRatio = w/h;
   } else if(type === "title"){
@@ -1058,6 +1180,7 @@ function makeBlock(type, x, y, w, h){
     b.panel = false;
     b.panelColor = "#0a0a0c";
     b.panelOpacity = 0.5;
+    b.bar = { enabled: false, side: "left", color: "#ff2d6b", size: 8 };
     b.aspectLocked = false;
     b.lockedRatio = w/h;
   } else if(type === "text"){
@@ -1073,6 +1196,7 @@ function makeBlock(type, x, y, w, h){
     b.panel = true;
     b.panelColor = "#0a0a0c";
     b.panelOpacity = 0.5;
+    b.bar = { enabled: false, side: "left", color: "#ff2d6b", size: 8 };
     b.aspectLocked = false;
     b.lockedRatio = w/h;
   }
@@ -1215,6 +1339,120 @@ function buildBlank(H){
   return [];
 }
 
+/* B5マニュアルA：全画面メイン写真にタイトルとキャラ写真を重ねる「商品ページ」風。画像の重なりを使う例。 */
+function buildManual1(H){
+  /* v76：メイン写真を全画面背景にし、その上にタイトル・解説文・テキスト・
+     サブ写真＋スペックを重ねる商品ページ風。スペックはサブ写真の上に重ねて下寄せ。 */
+
+  // #1 メイン写真（全画面・背景／枠なし）
+  var main = makeBlock("image-full", 0, 0, 1000, H);
+  main.border = { enabled: false, color: "#ffffff", width: 3 };
+
+  // #2 タイトル（左辺=#4/#5、右辺=#6右辺に揃える。左寄せ・下寄せ、メイン230/サブ90、間隔0）
+  var title = makeHeading(40, 630, 920, 170, 64);   // x40..960（=#6右辺660+300）
+  title.main.text = "MODEL NAME";
+  title.sub.text  = "サブタイトル";
+  title.subPos = "above";
+  title.align  = "left";
+  title.valign = "bottom";
+  title.main.fontSize = 230;   // 生値がそのまま描画に使われる（scaleBlock非対象）
+  title.sub.fontSize  = 90;
+  title.gap = 0;
+
+  // #3 小写真は削除
+
+  // #4 解説文（左下・上／赤バー）
+  var desc = bodyText(noPanel(makeBlock("text", 40, 830, 590, 290)));
+  desc.color = "#ffffff";
+  desc.fontSize = 22;
+  desc.lineHeight = 1.7;
+  desc.content = "ここに解説文を入力してください。";
+  desc.bar = { enabled: true, side: "left", color: "#ff2d6b", size: 10 };
+
+  // #5 テキスト（左下・下／赤バー）
+  var text2 = bodyText(noPanel(makeBlock("text", 40, 1145, 590, 225)));   // 下面=1370
+  text2.color = "#ffffff";
+  text2.fontSize = 22;
+  text2.lineHeight = 1.7;
+  text2.content = "テキストを入力";
+  text2.bar = { enabled: true, side: "left", color: "#ff2d6b", size: 10 };
+
+  // #5 サブ写真（右下基準 W750×H1350＝TPL300×540／右辺960・下面1370→x660,y830）
+  var sub2 = makeBlock("image-full", 660, 830, 300, 540);   // x660..960, y830..1370
+
+  // #6 スペック（右下基準 W600×H560＝TPL240×224／右辺960・下面1370→x720,y1146。#5の上に重ねる）
+  var spec = noPanel(makeBlock("spec", 720, 1146, 240, 224)); // x720..960, y1146..1370
+  spec.specScale = 1;       // 中身の大きさ100%
+  spec.align  = "left";
+  spec.valign = "bottom";
+
+  return [main, title, desc, text2, sub2, spec];
+}
+
+/* B5マニュアルB：見出し＋2枚の写真を少し重ねる「パーツ紹介」風。バー装飾を見出しに使う例。 */
+function buildManual2(H){
+  /* v80：v79構成に微調整。#5/#6/#8テキスト35px、#8は黒幕50%、
+     カラーガイドは中身125%＋上に白2pxバー、#7の上にスペック(Aと同じ)を重ねる。 */
+
+  // #1 上部見出しテキスト（全幅）
+  var head = bodyText(noPanel(makeBlock("text", 20, 20, 960, 70)));
+  head.content  = "テキストを入力";
+  head.color    = "#ffffff";
+  head.fontSize = 34;
+  head.bold     = true;
+  head.valign   = "middle";
+
+  // #2 メイン写真（左・大）
+  var imgMain = makeBlock("image-full", 20, 110, 640, 500);
+
+  // #3 右上写真（小）
+  var imgRT = makeBlock("image-full", 680, 110, 300, 190);
+
+  // #4 右写真（縦長）
+  var imgRB = makeBlock("image-full", 680, 320, 300, 420);
+
+  // #5 左テキスト（35px＝TPL14）
+  var t1 = bodyText(noPanel(makeBlock("text", 20, 630, 310, 90)));
+  t1.content = "テキストを入力"; t1.color = "#ffffff"; t1.fontSize = 14;
+
+  // #6 左テキスト2（35px＝TPL14）
+  var t2 = bodyText(noPanel(makeBlock("text", 350, 630, 310, 90)));
+  t2.content = "テキストを入力"; t2.color = "#ffffff"; t2.fontSize = 14;
+
+  // #7 中下段の大きな写真（全幅）
+  var imgWide = makeBlock("image-full", 20, 760, 960, 430);    // 20..980, 760..1190
+
+  // #8 解説文（#7の左に重ねる／35px＝TPL14／黒幕50%）
+  var desc = bodyText(makeBlock("text", 40, 780, 320, 390));
+  desc.content      = "ここに解説文を入力してください。";
+  desc.color        = "#ffffff";
+  desc.fontSize     = 14;
+  desc.lineHeight   = 1.7;
+  desc.panel        = true;
+  desc.panelColor   = "#000000";
+  desc.panelOpacity = 0.5;
+
+  // #9 スペック（#7の右下に重ねる／Aと同じ W600×H560＝TPL240×224・等倍・左寄せ・下寄せ・幕なし）
+  var spec = noPanel(makeBlock("spec", 740, 966, 240, 224));   // 740..980, 966..1190
+  spec.specScale = 1;
+  spec.align  = "left";
+  spec.valign = "bottom";
+
+  // #10 カラーガイド（最下段・全幅・4色横並び／中身125%・上に白2pxバー）
+  var cg = noPanel(makeBlock("colorguide", 20, 1220, 960, 140));
+  cg.columns = 4;
+  cg.cgScale = 1.25;
+  cg.bar = { enabled: true, side: "top", color: "#ffffff", size: 0.8 };  // ×2.5で実寸2px
+  cg.colors = [
+    { hex: "#ffffff", name: "ホワイト", ratio: "" },
+    { hex: "#2f6fed", name: "ブルー", ratio: "" },
+    { hex: "#e03a3a", name: "レッド", ratio: "" },
+    { hex: "#8a8a90", name: "グレー", ratio: "" }
+  ];
+
+  return [head, imgMain, imgRT, imgRB, t1, t2, imgWide, desc, spec, cg];
+}
+
 var TEMPLATES = {
   "16:9": [
     {
@@ -1321,6 +1559,26 @@ var TEMPLATES = {
       desc: "情報を上にまとめて、下は大小の写真をガチャっと並べるコラージュ型。カラーガイドは横4列。",
       build: buildGallery
     },
+  ],
+  "B5": [
+    {
+      key: "blank",
+      name: "ブランク",
+      desc: "何も置かれていない白紙の状態。左のパネルからブロックを追加して、自由に組み立てられます。",
+      build: buildBlank
+    },
+    {
+      key: "manual1",
+      name: "マニュアルA（商品ページ風）",
+      desc: "全画面のメイン写真に、タイトル・解説文・テキスト（赤バー）・サブ写真＋スペックを重ねる商品ページ風レイアウト。",
+      build: buildManual1
+    },
+    {
+      key: "manual2",
+      name: "マニュアルB（パーツ紹介風）",
+      desc: "上部に見出し、左に大きな写真＋小テキスト、右に写真2枚。中下段に大きな写真＋解説文、最下段にカラーガイド。",
+      build: buildManual2
+    }
   ]
 };
 
@@ -1353,6 +1611,7 @@ function scaleBlock(b, k){
   b.h = Math.max(1, Math.round(b.h * k));
   if(b.fontSize) b.fontSize = Math.max(1, Math.round(b.fontSize * k));
   if(b.border) b.border.width = Math.max(1, Math.round(b.border.width * k));
+  if(b.bar && b.bar.size) b.bar.size = Math.max(1, Math.round(b.bar.size * k));
   return b;
 }
 
@@ -1384,6 +1643,7 @@ function creditMetrics(){
 var ratioKeyOf = function(r){
   if(Math.abs(r-16/9) < 0.01) return "16:9";
   if(Math.abs(r-4/3) < 0.01) return "4:3";
+  if(Math.abs(r-0.7082) < 0.02) return "B5";
   return "1:1";
 };
 
@@ -1464,7 +1724,7 @@ function showTemplateScreen(r){
 function updateCanvasInfo(){
   var el = document.getElementById("canvas-info");
   if(!el || !state.ratio) return;
-  el.textContent = "v73 ｜ " + docW() + " × " + canvasHeight() + " px（" + ratioKeyOf(state.ratio) + "）";
+  el.textContent = "v85 ｜ " + docW() + " × " + canvasHeight() + " px（" + ratioKeyOf(state.ratio) + "）";
 }
 
 function startEditor(r, tplKey){
@@ -1703,6 +1963,7 @@ document.querySelectorAll(".add-btn[data-add]").forEach(function(el){
       "image-full": [180,180],
       "title": [420,120],
       "colorguide": [300,220],
+      "spec": [300,260],
       "text": [300,100]
     };
     var d = defaults[type];
@@ -1710,6 +1971,7 @@ document.querySelectorAll(".add-btn[data-add]").forEach(function(el){
                             Math.round(d[0]*k), Math.round(d[1]*k));
     if(b.fontSize) b.fontSize = Math.round(b.fontSize * k);
     if(b.border) b.border.width = Math.max(1, Math.round(b.border.width * k));
+    if(b.bar && b.bar.size) b.bar.size = Math.max(1, Math.round(b.bar.size * k));
     b.num = state.nextNum++;
     pushHistory();
     state.blocks.push(b);
@@ -1881,6 +2143,45 @@ function renderCanvas(){
         row.appendChild(label);
         grid.appendChild(row);
       });
+    } else if(b.type === "spec"){
+      inner = document.createElement("div");
+      inner.className = "block-spec";
+      inner.style.background = panelFill(b);
+      inner.style.fontFamily = fontStack(b.font);
+      var spk = k * (b.specScale || 1);   // ドキュメント倍率 × スペック固有の大きさ
+      inner.style.padding = (12*spk) + "px " + (16*spk) + "px";
+      inner.style.justifyContent =
+        (b.valign === "middle") ? "center" :
+        (b.valign === "bottom") ? "flex-end" : "flex-start";
+      var spAlign = b.align || "left";
+      var specTitle = document.createElement("div");
+      specTitle.className = "spec-title";
+      specTitle.style.textAlign = spAlign;
+      specTitle.style.fontSize = (13*spk) + "px";
+      specTitle.style.color = b.textColor || "#ffffff";
+      specTitle.style.borderBottomWidth = Math.max(1, 1*spk) + "px";
+      specTitle.style.marginBottom = (8*spk) + "px";
+      specTitle.style.paddingBottom = (6*spk) + "px";
+      specTitle.textContent = b.title;
+      inner.appendChild(specTitle);
+
+      b.rows.filter(function(r){ return (r.label && r.label.trim()) || (r.value && r.value.trim()); })
+        .forEach(function(r){
+        var row = document.createElement("div");
+        row.className = "spec-row";
+        row.style.fontSize = (12*spk) + "px";
+        row.style.color = b.textColor || "#ffffff";
+        row.style.marginBottom = (6*spk) + "px";
+        var lab = document.createElement("span");
+        lab.className = "spec-label";
+        lab.textContent = r.label;
+        var val = document.createElement("span");
+        val.className = "spec-value";
+        val.textContent = r.value;
+        row.appendChild(lab);
+        row.appendChild(val);
+        inner.appendChild(row);
+      });
     } else {
       inner = document.createElement("div");
       inner.className = "block-text";
@@ -1900,11 +2201,26 @@ function renderCanvas(){
     }
     el.appendChild(inner);
 
+    if(b.bar && b.bar.enabled && b.type !== "image-full"){
+      var barSize = b.bar.size || 8;
+      var barEl = document.createElement("div");
+      barEl.style.position = "absolute";
+      barEl.style.background = b.bar.color || "#ff2d6b";
+      var barSide = b.bar.side || "left";
+      if(barSide === "left"){ barEl.style.left="0px"; barEl.style.top="0px"; barEl.style.width=barSize+"px"; barEl.style.height="100%"; }
+      else if(barSide === "right"){ barEl.style.right="0px"; barEl.style.top="0px"; barEl.style.width=barSize+"px"; barEl.style.height="100%"; }
+      else if(barSide === "top"){ barEl.style.left="0px"; barEl.style.top="0px"; barEl.style.height=barSize+"px"; barEl.style.width="100%"; }
+      else { barEl.style.left="0px"; barEl.style.bottom="0px"; barEl.style.height=barSize+"px"; barEl.style.width="100%"; }
+      el.appendChild(barEl);
+      var padProp = (barSide==="left") ? "paddingLeft" : (barSide==="right") ? "paddingRight" : (barSide==="top") ? "paddingTop" : "paddingBottom";
+      var curPad = parseFloat(inner.style[padProp]) || 0;
+      inner.style[padProp] = (curPad + barSize) + "px";
+    }
+
     // 画像ブロックだけに写真選択ボタンを付ける
     if(b.type.indexOf("image") === 0){
       var pickBtn = document.createElement("button");
       pickBtn.className = "img-pick-btn";
-      var inv = 1 / (state.scale || 1);
       var btnFs = Math.max(11, Math.round(11 * inv));
       var btnPadV = Math.max(5, Math.round(5 * inv));
       var btnPadH = Math.max(10, Math.round(10 * inv));
@@ -2022,16 +2338,71 @@ document.getElementById("canvas").addEventListener("mousedown", function(ev){
   if(ev.target.id === "canvas"){ state.selectedIds = []; render(); }
 });
 
+/* ドラッグ開始点を記録（プロパティ入力欄などcanvas-area外でmousedown→
+   キャンバス余白でmouseupしたときに選択が誤って解除されるのを防ぐため） */
+var _pressStartTarget = null;
+document.addEventListener("mousedown", function(ev){ _pressStartTarget = ev.target; }, true);
+
 /* canvas-area内でcanvas以外の余白をmouseupしたら選択解除
-   mouseupなのでブロックのmousedown選択と競合しない */
+   mouseupなのでブロックのmousedown選択と競合しない。
+   ただしドラッグ開始点がcanvas-area外（入力欄でのテキスト選択など）の場合はスキップ */
 document.getElementById("canvas-area").addEventListener("mouseup", function(ev){
   if(ev.button !== 0) return;
+  var canvasArea = document.getElementById("canvas-area");
   var canvas = document.getElementById("canvas");
+  // 押し始めがcanvas-area外なら、これはキャンバス操作ではないので解除しない
+  if(!_pressStartTarget || !canvasArea.contains(_pressStartTarget)) return;
   if(!canvas.contains(ev.target)){
     state.selectedIds = [];
     render();
   }
 });
+
+/* ---- 画像ファイルのドラッグ&ドロップ ---- */
+(function(){
+  var area = document.getElementById("canvas-area");
+  var hoverEl = null;
+
+  function imageBlockFrom(target){
+    // ドロップ先の要素から画像ブロック(image-full)を辿る
+    var el = target && target.closest ? target.closest(".block") : null;
+    if(!el) return null;
+    var b = state.blocks.filter(function(o){ return String(o.id) === el.dataset.id; })[0];
+    if(b && b.type === "image-full") return { el: el, b: b };
+    return null;
+  }
+  function clearHover(){
+    if(hoverEl){ hoverEl.classList.remove("drop-hover"); hoverEl = null; }
+  }
+  function hasFiles(ev){
+    var dt = ev.dataTransfer;
+    if(!dt) return false;
+    if(dt.types){ for(var i=0;i<dt.types.length;i++){ if(dt.types[i] === "Files") return true; } }
+    return false;
+  }
+
+  area.addEventListener("dragover", function(ev){
+    if(!hasFiles(ev)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+    var hit = imageBlockFrom(ev.target);
+    if(hit && hit.el !== hoverEl){ clearHover(); hoverEl = hit.el; hoverEl.classList.add("drop-hover"); }
+    else if(!hit){ clearHover(); }
+  });
+  area.addEventListener("dragleave", function(ev){
+    // canvas-areaの外に出たときだけ消す
+    if(!area.contains(ev.relatedTarget)) clearHover();
+  });
+  area.addEventListener("drop", function(ev){
+    if(!hasFiles(ev)) return;
+    ev.preventDefault();
+    clearHover();
+    var hit = imageBlockFrom(ev.target);
+    if(!hit) return;  // 画像ブロック以外へのドロップは無視
+    var file = ev.dataTransfer.files && ev.dataTransfer.files[0];
+    loadImageFileIntoBlock(hit.b, file);
+  });
+})();
 
 /* ---- ビューポート操作（canvas-area全体で受ける） ---- */
 (function(){
@@ -2273,25 +2644,29 @@ function startResize(ev, b, corner){
 }
 
 /* ---- 写真アップロード ---- */
+/* File を受け取ってブロックに読み込む（ピッカー・D&D 共通） */
+function loadImageFileIntoBlock(b, file){
+  if(!file || !/^image\//.test(file.type)) return;
+  var reader = new FileReader();
+  reader.onload = function(e){
+    openCropModal(b, e.target.result, function(res){
+      pushHistory();
+      b.img = res.dataUrl;
+      b.imgW = res.iw;
+      b.imgH = res.ih;
+      b.crop = res.crop;
+      render();
+    });
+  };
+  reader.readAsDataURL(file);
+}
+
 function openFilePicker(b){
   var input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
   input.addEventListener("change", function(){
-    var file = input.files[0];
-    if(!file) return;
-    var reader = new FileReader();
-    reader.onload = function(e){
-      openCropModal(b, e.target.result, function(res){
-        pushHistory();
-        b.img = res.dataUrl;
-        b.imgW = res.iw;
-        b.imgH = res.ih;
-        b.crop = res.crop;
-        render();
-      });
-    };
-    reader.readAsDataURL(file);
+    loadImageFileIntoBlock(b, input.files[0]);
   });
   input.click();
 }
@@ -2316,13 +2691,13 @@ function layerLabel(b){
   }
   var typeLabel = {
     "image-full":"画像",
-    "colorguide":"カラーガイド", "title":"タイトル", "text":"テキスト"
+    "colorguide":"カラーガイド", "spec":"スペック", "title":"タイトル", "text":"テキスト"
   }[b.type];
   if(b.type === "text"){
     var t = (b.content || "").split("\n")[0].trim();
     if(t) return t.length > 12 ? t.slice(0,12) + "…" : t;
   }
-  if(b.type === "colorguide" && b.title) return b.title;
+  if((b.type === "colorguide" || b.type === "spec") && b.title) return b.title;
   return typeLabel;
 }
 
@@ -2378,6 +2753,8 @@ function renderLayers(){
       thumb.style.background = "linear-gradient(135deg, " +
         (b.colors[0] ? b.colors[0].hex : "#888") + " 50%, " +
         (b.colors[1] ? b.colors[1].hex : "#555") + " 50%)";
+    } else if(b.type === "spec"){
+      thumb.textContent = "≡";
     } else {
       thumb.textContent = b.bold ? "T" : "t";
     }
@@ -2459,7 +2836,7 @@ function renderProps(){
 
   var typeLabel = {
     "image-full":"画像",
-    "colorguide":"カラーガイド", "title":"タイトル", "text":"テキスト"
+    "colorguide":"カラーガイド", "spec":"スペック", "title":"タイトル", "text":"テキスト"
   }[b.type];
 
   var head = document.createElement("div");
@@ -2712,6 +3089,7 @@ function renderProps(){
 
     appendAlignControls(content, b, "中身の揃え");
     appendPanelControls(content, b);
+    appendBarControls(content, b);
   }
 
   if(b.type === "title"){
@@ -2776,6 +3154,7 @@ function renderProps(){
 
     appendAlignControls(content, b, "全体の揃え");
     appendPanelControls(content, b);
+    appendBarControls(content, b);
   }
 
   if(b.type === "text"){
@@ -2844,6 +3223,70 @@ function renderProps(){
     content.appendChild(fpanel);
 
     appendPanelControls(content, b);
+    appendBarControls(content, b);
+  }
+
+  if(b.type === "spec"){
+    var ft2 = mkField("見出し");
+    var titleInp2 = document.createElement("input"); titleInp2.type="text"; titleInp2.value=b.title;
+    armHistory(titleInp2).addEventListener("input", function(e){ b.title=e.target.value; renderCanvas(); });
+    ft2.appendChild(titleInp2);
+    content.appendChild(ft2);
+
+    var ffont3 = mkField("フォント");
+    var sel3 = mkFontSelect(b.font, function(v){ b.font=v; render(); });
+    ffont3.appendChild(sel3);
+    content.appendChild(ffont3);
+
+    var frows = mkField("項目（最大10・項目名は空欄可）");
+    b.rows.forEach(function(r, idx){
+      var row = document.createElement("div"); row.className = "color-row";
+      var labelInp = document.createElement("input"); labelInp.type="text"; labelInp.value=r.label; labelInp.placeholder="項目名";
+      labelInp.style.width = "40%";
+      armHistory(labelInp).addEventListener("input", function(e){ r.label=e.target.value; renderCanvas(); });
+      var valueInp = document.createElement("input"); valueInp.type="text"; valueInp.value=r.value; valueInp.placeholder="内容";
+      armHistory(valueInp).addEventListener("input", function(e){ r.value=e.target.value; renderCanvas(); });
+      row.appendChild(labelInp); row.appendChild(valueInp);
+      var rm = mkBtn("×", function(){
+        pushHistory();
+        b.rows.splice(idx,1); render();
+      });
+      row.appendChild(rm);
+      frows.appendChild(row);
+    });
+    if(b.rows.length < 10){
+      var addRowBtn = mkBtn("＋ 項目を追加", function(){
+        pushHistory();
+        b.rows.push({label:"", value:""});
+        render();
+      });
+      addRowBtn.style.width = "100%";
+      frows.appendChild(addRowBtn);
+    }
+    content.appendChild(frows);
+
+    var fSpecText = mkField("文字色");
+    var specTextInp = document.createElement("input"); specTextInp.type="color"; specTextInp.value=b.textColor||"#ffffff";
+    armHistory(specTextInp).addEventListener("input", function(e){ b.textColor=e.target.value; renderCanvas(); });
+    fSpecText.appendChild(specTextInp);
+    content.appendChild(fSpecText);
+
+    var fSpecSize = mkField("中身の大きさ (" + Math.round((b.specScale || 1) * 100) + "%)");
+    var specSizeInp = document.createElement("input");
+    specSizeInp.type = "range";
+    specSizeInp.min = 40; specSizeInp.max = 300; specSizeInp.step = 5;
+    specSizeInp.value = Math.round((b.specScale || 1) * 100);
+    armHistory(specSizeInp).addEventListener("input", function(e){
+      b.specScale = parseInt(e.target.value, 10) / 100;
+      fSpecSize.querySelector("label").textContent = "中身の大きさ (" + e.target.value + "%)";
+      renderCanvas();
+    });
+    fSpecSize.appendChild(specSizeInp);
+    content.appendChild(fSpecSize);
+
+    appendAlignControls(content, b, "見出しの揃え");
+    appendPanelControls(content, b);
+    appendBarControls(content, b);
   }
 }
 
@@ -3051,6 +3494,15 @@ function openCropModal(block, dataUrl, onConfirm){
     zoomInp.value = Math.round(cropSession.crop.zoom * 100);
     document.getElementById("crop-zoom-val").textContent = zoomInp.value + "%";
 
+    // AI切り抜きボタン/ステータスを初期状態に戻す
+    if(typeof setCropProcessing === "function") setCropProcessing(false);
+    var aiBtn = document.getElementById("crop-ai-btn");
+    if(aiBtn){ aiBtn.textContent = "背景を透過（AI）"; aiBtn.disabled = false; }
+    var aiRevertBtn = document.getElementById("crop-ai-revert-btn");
+    if(aiRevertBtn){ aiRevertBtn.style.display = "none"; aiRevertBtn.disabled = false; }
+    var aiStatus = document.getElementById("crop-ai-status");
+    if(aiStatus){ aiStatus.classList.remove("busy"); aiStatus.textContent = "被写体を自動で切り抜きます。精度は完璧ではないので仕上がりを確認してください。"; }
+
     drawCropPreview();
     document.getElementById("crop-modal").classList.add("active");
   };
@@ -3139,6 +3591,7 @@ document.getElementById("crop-reset-btn").addEventListener("click", function(){
 
 document.getElementById("crop-cancel-btn").addEventListener("click", closeCropModal);
 document.getElementById("crop-modal").addEventListener("mousedown", function(ev){
+  if(cropProcessing) return;   // 処理中は外側クリックで閉じない
   if(ev.target.id === "crop-modal") closeCropModal();
 });
 
@@ -3154,6 +3607,127 @@ document.getElementById("crop-confirm-btn").addEventListener("click", function()
   };
   closeCropModal();
   cb(result);
+});
+
+/* ---- AI背景切り抜き（@imgly/background-removal を実行時に動的読み込み） ----
+   補助機能。モデル本体は初回のみCDNからDLされ以降ブラウザにキャッシュされる。
+   透過PNGに差し替えるだけなので、そのまま位置調整して「決定」できる。 */
+var BG_REMOVAL_MODULE_URL = "https://esm.sh/@imgly/background-removal@1.7.0";
+
+// 処理中ロック：オーバーレイ表示＋外側クリック閉じの抑止
+var cropProcessing = false;
+function setCropProcessing(on, text){
+  cropProcessing = on;
+  var ov = document.getElementById("crop-processing");
+  if(ov) ov.classList.toggle("active", on);
+  if(on && text){
+    var t = document.getElementById("crop-processing-text");
+    if(t) t.textContent = text;
+  }
+}
+function setCropProcessingText(text){
+  var t = document.getElementById("crop-processing-text");
+  if(t) t.textContent = text;
+}
+
+// crop-img の画像を差し替えて寸法を取り直し、プレビューを描き直すヘルパー
+function applyCropImage(dataUrl, done){
+  var probe = new Image();
+  probe.onload = function(){
+    if(!cropSession) return;
+    cropSession.dataUrl = dataUrl;
+    cropSession.iw = probe.naturalWidth;
+    cropSession.ih = probe.naturalHeight;
+    document.getElementById("crop-img").src = dataUrl;
+    drawCropPreview();
+    if(done) done();
+  };
+  probe.src = dataUrl;
+}
+
+document.getElementById("crop-ai-btn").addEventListener("click", function(){
+  if(!cropSession) return;
+  var s = cropSession;
+  var btn = this;
+  var status = document.getElementById("crop-ai-status");
+  var revertBtn = document.getElementById("crop-ai-revert-btn");
+  var confirmBtn = document.getElementById("crop-confirm-btn");
+  var cancelBtn = document.getElementById("crop-cancel-btn");
+  var resetBtn = document.getElementById("crop-reset-btn");
+
+  // 元画像を保持しておく（切り抜きは常に元画像から実行）
+  if(!s.origDataUrl) s.origDataUrl = s.dataUrl;
+  var srcAtStart = s.origDataUrl;
+
+  function setBusy(on){
+    btn.disabled = on; revertBtn.disabled = on;
+    confirmBtn.disabled = on; cancelBtn.disabled = on; resetBtn.disabled = on;
+  }
+
+  setBusy(true);
+  status.classList.add("busy");
+  status.textContent = "モデル準備中…（初回のみ数十MBのダウンロードがあります）";
+  setCropProcessing(true, "モデル準備中…\n（初回のみ数十MBのダウンロード）");
+
+  (async function(){
+    try {
+      var mod = await import(BG_REMOVAL_MODULE_URL);
+      var removeBackground = mod.removeBackground || (mod.default && mod.default.removeBackground);
+      if(typeof removeBackground !== "function") throw new Error("removeBackground export not found");
+
+      var blob = await removeBackground(srcAtStart, {
+        output: { format: "image/png" },
+        progress: function(key, cur, total){
+          var pct = total ? Math.round(cur / total * 100) : 0;
+          var phase = (String(key).indexOf("fetch") === 0) ? "モデル取得中" : "切り抜き処理中";
+          status.textContent = phase + "… " + pct + "%";
+          setCropProcessingText(phase + "… " + pct + "%");
+        }
+      });
+
+      // モーダルが閉じられていたら破棄
+      if(!cropSession || cropSession !== s){ return; }
+
+      var newUrl = await new Promise(function(res, rej){
+        var fr = new FileReader();
+        fr.onload = function(){ res(fr.result); };
+        fr.onerror = function(){ rej(new Error("read failed")); };
+        fr.readAsDataURL(blob);
+      });
+
+      if(!cropSession || cropSession !== s){ return; }
+
+      applyCropImage(newUrl, function(){
+        s.bgRemoved = true;
+        btn.textContent = "もう一度切り抜き";
+        revertBtn.style.display = "";
+        status.classList.remove("busy");
+        status.textContent = "切り抜き完了。ズレがあれば位置・拡大で調整して決定してください。";
+      });
+    } catch(err){
+      console.error("[BuildSheet] AI背景切り抜き失敗:", err);
+      status.classList.remove("busy");
+      status.textContent = "切り抜きに失敗しました。通信環境を確認してもう一度お試しください。";
+    } finally {
+      setCropProcessing(false);
+      setBusy(false);
+    }
+  })();
+});
+
+/* 切り抜きを取り消して元画像に戻す（窓は開いたまま） */
+document.getElementById("crop-ai-revert-btn").addEventListener("click", function(){
+  if(!cropSession || !cropSession.origDataUrl) return;
+  var s = cropSession;
+  var btn = this;
+  applyCropImage(s.origDataUrl, function(){
+    s.bgRemoved = false;
+    btn.style.display = "none";
+    document.getElementById("crop-ai-btn").textContent = "背景を透過（AI）";
+    var status = document.getElementById("crop-ai-status");
+    status.classList.remove("busy");
+    status.textContent = "元の画像に戻しました。";
+  });
 });
 
 /* タイトルのメイン／サブ共通の編集UI（文言・フォント・サイズ・文字間・太字・色） */
@@ -3325,6 +3899,75 @@ function appendPanelControls(content, b){
   pcRow.appendChild(pct);
   fpc.appendChild(pcRow);
   content.appendChild(fpc);
+}
+
+/* バー装飾の共通UI：テキストとタイトルで使う */
+function appendBarControls(content, b){
+  if(!b.bar) b.bar = { enabled: false, side: "left", color: "#ff2d6b", size: 8 };
+
+  var hBar = document.createElement("p");
+  hBar.className = "panel-title";
+  hBar.style.marginTop = "18px";
+  hBar.textContent = "バー装飾";
+  content.appendChild(hBar);
+
+  var fEnable = mkField("");
+  var cbBar = document.createElement("label");
+  cbBar.className = "checkbox-row";
+  cbBar.innerHTML = "<input type='checkbox' "+(b.bar.enabled ? "checked" : "")+"> 縁にカラーバーを付ける";
+  cbBar.querySelector("input").addEventListener("change", function(e){
+    pushHistory();
+    b.bar.enabled = e.target.checked;
+    render();
+  });
+  fEnable.appendChild(cbBar);
+  content.appendChild(fEnable);
+
+  if(!b.bar.enabled) return;
+
+  var fSide = mkField("位置（辺）");
+  var sideGrid = document.createElement("div");
+  sideGrid.className = "align-grid";
+  sideGrid.style.gridTemplateColumns = "1fr 1fr";
+  [["左","left"],["右","right"],["上","top"],["下","bottom"]].forEach(function(o){
+    var btn = document.createElement("button");
+    btn.textContent = o[0];
+    if((b.bar.side || "left") === o[1]){
+      btn.style.borderColor = "#ff6b35";
+      btn.style.color = "#ff6b35";
+    }
+    btn.addEventListener("click", function(){
+      pushHistory();
+      b.bar.side = o[1];
+      render();
+    });
+    sideGrid.appendChild(btn);
+  });
+  fSide.appendChild(sideGrid);
+  content.appendChild(fSide);
+
+  var fBarColorSize = mkField("色 / 太さ (" + (b.bar.size || 8) + "px)");
+  var barRow = document.createElement("div");
+  barRow.className = "row";
+  var barColorInp = document.createElement("input");
+  barColorInp.type = "color";
+  barColorInp.value = b.bar.color || "#ff2d6b";
+  armHistory(barColorInp).addEventListener("input", function(e){
+    b.bar.color = e.target.value;
+    renderCanvas();
+  });
+  var barSizeInp = document.createElement("input");
+  barSizeInp.type = "range"; barSizeInp.min = 2; barSizeInp.max = 60; barSizeInp.step = 1;
+  barSizeInp.value = b.bar.size || 8;
+  armHistory(barSizeInp).addEventListener("input", function(e){
+    b.bar.size = parseInt(e.target.value, 10);
+    fBarColorSize.querySelector("label").textContent = "色 / 太さ (" + b.bar.size + "px)";
+    renderCanvas();
+  });
+  barRow.appendChild(barColorInp);
+  barRow.appendChild(barSizeInp);
+  fBarColorSize.appendChild(barRow);
+  content.appendChild(fBarColorSize);
 }
 
 function renderMultiProps(content){
@@ -3555,12 +4198,22 @@ function exportJPEG(){
         ctx.fillStyle = panelFill(b);
         ctx.fillRect(x,y,w,h);
       }
+      var cx = x, cy = y, cw = w, ch = h;
+      if(b.bar && b.bar.enabled){
+        var barSizeE = (b.bar.size || 8) * EXPORT_SCALE;
+        ctx.fillStyle = b.bar.color || "#ff2d6b";
+        var barSideE = b.bar.side || "left";
+        if(barSideE === "left"){ ctx.fillRect(x,y,barSizeE,h); cx += barSizeE; cw -= barSizeE; }
+        else if(barSideE === "right"){ ctx.fillRect(x+w-barSizeE,y,barSizeE,h); cw -= barSizeE; }
+        else if(barSideE === "top"){ ctx.fillRect(x,y,w,barSizeE); cy += barSizeE; ch -= barSizeE; }
+        else { ctx.fillRect(x,y+h-barSizeE,w,barSizeE); ch -= barSizeE; }
+      }
       var Ttl = EXPORT_SCALE;
       var tPadX = 14*Ttl*docScale(), tPadY = 10*Ttl*docScale();
 
       var mainFs = b.main.fontSize * Ttl;
       var subFs  = b.sub.fontSize  * Ttl;
-      var maxTitleW = w - tPadX*2;
+      var maxTitleW = cw - tPadX*2;
 
       // メインとサブ、それぞれのフォント設定で幅を測ってから折り返す
       if(typeof ctx.letterSpacing !== "undefined") ctx.letterSpacing = (b.main.letterSpacing || 0) + "em";
@@ -3580,15 +4233,15 @@ function exportJPEG(){
 
       var totalH = mainLines.length*mainLH + (subLines.length ? subLines.length*subLH + gapPx : 0);
       var tv = b.valign || "middle";
-      var ty = (tv === "top") ? (y + tPadY)
-             : (tv === "bottom") ? (y + h - totalH - tPadY)
-             : (y + (h - totalH)/2);
+      var ty = (tv === "top") ? (cy + tPadY)
+             : (tv === "bottom") ? (cy + ch - totalH - tPadY)
+             : (cy + (ch - totalH)/2);
 
       var ta = b.align || "left";
       ctx.textAlign = (ta === "center") ? "center" : (ta === "right" ? "right" : "left");
-      var tx = (ta === "center") ? (x + w/2)
-             : (ta === "right")  ? (x + w - tPadX)
-             : (x + tPadX);
+      var tx = (ta === "center") ? (cx + cw/2)
+             : (ta === "right")  ? (cx + cw - tPadX)
+             : (cx + tPadX);
       ctx.textBaseline = "top";
 
       function drawTitlePart(part, lines, fs, lh){
@@ -3614,9 +4267,19 @@ function exportJPEG(){
       if(typeof ctx.letterSpacing !== "undefined") ctx.letterSpacing = "0em";
       ctx.textAlign = "left";
     } else if(b.type === "colorguide"){
+      var ggx = x, ggy = y, ggw = w, ggh = h;
+      if(b.bar && b.bar.enabled){
+        var barSizeCg = (b.bar.size || 8) * EXPORT_SCALE;
+        ctx.fillStyle = b.bar.color || "#ff2d6b";
+        var barSideCg = b.bar.side || "left";
+        if(barSideCg === "left"){ ctx.fillRect(x,y,barSizeCg,h); ggx += barSizeCg; ggw -= barSizeCg; }
+        else if(barSideCg === "right"){ ctx.fillRect(x+w-barSizeCg,y,barSizeCg,h); ggw -= barSizeCg; }
+        else if(barSideCg === "top"){ ctx.fillRect(x,y,w,barSizeCg); ggy += barSizeCg; ggh -= barSizeCg; }
+        else { ctx.fillRect(x,y+h-barSizeCg,w,barSizeCg); ggh -= barSizeCg; }
+      }
       if(b.panel !== false){
         ctx.fillStyle = panelFill(b);
-        ctx.fillRect(x,y,w,h);
+        ctx.fillRect(ggx,ggy,ggw,ggh);
       }
       var fontFam = fontStack(b.font);
       var S = EXPORT_SCALE * docScale() * (b.cgScale || 1);   // 出力倍率 × カラーガイド固有の大きさ
@@ -3628,15 +4291,15 @@ function exportJPEG(){
 
       var cols = b.columns || 1;
       var colGap = 16*S;
-      var innerW = w - pad*2;
+      var innerW = ggw - pad*2;
       var colW = (innerW - colGap*(cols-1)) / cols;
       var rowsPerCol = Math.ceil(b.colors.length / cols);
 
       var contentH = titleH + rowsPerCol * rowH;
       var cgV = b.valign || "top";
-      var startY = (cgV === "middle") ? (y + (h - contentH)/2)
-                 : (cgV === "bottom") ? (y + h - contentH - pad)
-                 : (y + pad);
+      var startY = (cgV === "middle") ? (ggy + (ggh - contentH)/2)
+                 : (cgV === "bottom") ? (ggy + ggh - contentH - pad)
+                 : (ggy + pad);
 
       var cgA = b.align || "left";
       ctx.textBaseline = "top";
@@ -3645,21 +4308,21 @@ function exportJPEG(){
       ctx.fillStyle = b.textColor || "#ffffff";
       ctx.font = "600 "+(15*S)+"px "+fontFam;
       var titleW = ctx.measureText(b.title).width;
-      var titleX = (cgA === "center") ? (x + (w - titleW)/2)
-                 : (cgA === "right")  ? (x + w - pad - titleW)
-                 : (x + pad);
+      var titleX = (cgA === "center") ? (ggx + (ggw - titleW)/2)
+                 : (cgA === "right")  ? (ggx + ggw - pad - titleW)
+                 : (ggx + pad);
       ctx.fillText(b.title, titleX, startY);
 
       // 見出しの下線（文字色と同じ・くっきり）
       var lineW = Math.max(1, 1*S);
       ctx.fillStyle = b.textColor || "#ffffff";
-      ctx.fillRect(x + pad, startY + titleH - 8*S, w - pad*2, lineW);
+      ctx.fillRect(ggx + pad, startY + titleH - 8*S, ggw - pad*2, lineW);
 
       // 色の行（左→右に流し込み、列で折り返す）
       b.colors.forEach(function(c, idx){
         var col = idx % cols;
         var rowIdx = Math.floor(idx / cols);
-        var cellX = x + pad + col * (colW + colGap);
+        var cellX = ggx + pad + col * (colW + colGap);
         var lineY = startY + titleH + rowIdx * rowH;
 
         var label = c.name + (b.showRatio && c.ratio ? "（"+c.ratio+"）" : "");
@@ -3681,10 +4344,73 @@ function exportJPEG(){
         ctx.fillStyle = b.textColor || "#ffffff";
         ctx.fillText(label, rowX + swatch + gapSw, lineY + 1*S);
       });
-    } else {
+    } else if(b.type === "spec"){
+      var spx = x, spy = y, spw = w, sph = h;
+      if(b.bar && b.bar.enabled){
+        var barSizeSp = (b.bar.size || 8) * EXPORT_SCALE;
+        ctx.fillStyle = b.bar.color || "#ff2d6b";
+        var barSideSp = b.bar.side || "left";
+        if(barSideSp === "left"){ ctx.fillRect(x,y,barSizeSp,h); spx += barSizeSp; spw -= barSizeSp; }
+        else if(barSideSp === "right"){ ctx.fillRect(x+w-barSizeSp,y,barSizeSp,h); spw -= barSizeSp; }
+        else if(barSideSp === "top"){ ctx.fillRect(x,y,w,barSizeSp); spy += barSizeSp; sph -= barSizeSp; }
+        else { ctx.fillRect(x,y+h-barSizeSp,w,barSizeSp); sph -= barSizeSp; }
+      }
       if(b.panel !== false){
         ctx.fillStyle = panelFill(b);
-        ctx.fillRect(x,y,w,h);
+        ctx.fillRect(spx,spy,spw,sph);
+      }
+      var fontFam3 = fontStack(b.font);
+      var S2 = EXPORT_SCALE * docScale() * (b.specScale || 1);
+      var pad2 = 16*S2;
+      var titleH2 = 26*S2;
+      var rowH2 = 24*S2;
+
+      var visRows = b.rows.filter(function(r){ return (r.label && r.label.trim()) || (r.value && r.value.trim()); });
+      var contentH2 = titleH2 + visRows.length * rowH2;
+      var spV = b.valign || "top";
+      var startY2 = (spV === "middle") ? (spy + (sph - contentH2)/2)
+                 : (spV === "bottom") ? (spy + sph - contentH2 - pad2)
+                 : (spy + pad2);
+
+      var spA = b.align || "left";
+      ctx.textBaseline = "top";
+
+      ctx.fillStyle = b.textColor || "#ffffff";
+      ctx.font = "600 "+(15*S2)+"px "+fontFam3;
+      var titleW2 = ctx.measureText(b.title).width;
+      var titleX2 = (spA === "center") ? (spx + (spw - titleW2)/2)
+                 : (spA === "right")  ? (spx + spw - pad2 - titleW2)
+                 : (spx + pad2);
+      ctx.fillText(b.title, titleX2, startY2);
+
+      var lineW2 = Math.max(1, 1*S2);
+      ctx.fillStyle = b.textColor || "#ffffff";
+      ctx.fillRect(spx + pad2, startY2 + titleH2 - 8*S2, spw - pad2*2, lineW2);
+
+      visRows.forEach(function(r, idx){
+        var lineY2 = startY2 + titleH2 + idx * rowH2;
+        ctx.font = (12*S2)+"px "+fontFam3;
+        ctx.fillStyle = b.textColor || "#ffffff";
+        ctx.textAlign = "left";
+        ctx.fillText(r.label, spx + pad2, lineY2);
+        ctx.textAlign = "right";
+        ctx.fillText(r.value, spx + spw - pad2, lineY2);
+      });
+      ctx.textAlign = "left";
+    } else {
+      var bx = x, by = y, bw = w, bh = h;
+      if(b.bar && b.bar.enabled){
+        var barSizeE2 = (b.bar.size || 8) * EXPORT_SCALE;
+        ctx.fillStyle = b.bar.color || "#ff2d6b";
+        var barSideE2 = b.bar.side || "left";
+        if(barSideE2 === "left"){ ctx.fillRect(x,y,barSizeE2,h); bx += barSizeE2; bw -= barSizeE2; }
+        else if(barSideE2 === "right"){ ctx.fillRect(x+w-barSizeE2,y,barSizeE2,h); bw -= barSizeE2; }
+        else if(barSideE2 === "top"){ ctx.fillRect(x,y,w,barSizeE2); by += barSizeE2; bh -= barSizeE2; }
+        else { ctx.fillRect(x,y+h-barSizeE2,w,barSizeE2); bh -= barSizeE2; }
+      }
+      if(b.panel !== false){
+        ctx.fillStyle = panelFill(b);
+        ctx.fillRect(bx,by,bw,bh);
       }
       var fontFam2 = fontStack(b.font);
       var weight = b.bold ? "700 " : "";
@@ -3699,7 +4425,7 @@ function exportJPEG(){
       if(typeof ctx.letterSpacing !== "undefined") ctx.letterSpacing = (b.letterSpacing || 0) + "em";
 
       // ブロックの幅で自動折り返しする（画面のCSSと同じ見た目にするため）
-      var maxTextW = w - padX*2;
+      var maxTextW = bw - padX*2;
       var lines = wrapTextLines(ctx, b.content, maxTextW);
 
       var lh = b.lineHeight || 1.5;
@@ -3708,14 +4434,14 @@ function exportJPEG(){
 
       var align = b.align || "left";
       ctx.textAlign = (align === "center") ? "center" : (align === "right" ? "right" : "left");
-      var tx = (align === "center") ? (x + w/2)
-             : (align === "right")  ? (x + w - padX)
-             : (x + padX);
+      var tx = (align === "center") ? (bx + bw/2)
+             : (align === "right")  ? (bx + bw - padX)
+             : (bx + padX);
 
       var valign = b.valign || "middle";
-      var ty = (valign === "top")    ? (y + padY)
-             : (valign === "bottom") ? (y + h - totalH - padY)
-             : (y + (h - totalH)/2);
+      var ty = (valign === "top")    ? (by + padY)
+             : (valign === "bottom") ? (by + bh - totalH - padY)
+             : (by + (bh - totalH)/2);
 
       lines.forEach(function(line){
         ctx.fillText(line, tx, ty);
